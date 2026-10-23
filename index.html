@@ -41,9 +41,8 @@ input{width:110px;text-transform:uppercase;text-align:center}
   <button id="bNew">New game</button>
   <button id="bRot">⟳ Rotate</button>
   <button id="bHost">Play online</button>
-  <input id="iCode" placeholder="code" maxlength="4"><button id="bJoin">Join</button>
+  <input id="iCode" placeholder="code" maxlength="5"><button id="bJoin">Join</button>
 </div>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
 <script>
 //LOGIC
 const N=14, NAMES=['Red','Blue','Yellow','Green'], COL=['#e04444','#3d7be0','#e8c22a','#33b05a'];
@@ -128,13 +127,16 @@ function inCheck(G,o){
   return null;
 }
 //UI
-let G=fresh(), mode='local', seats=['h','h','h','h'], mySeat=0, view=0, sel=null, peer=null, conns=[], hostConn=null, occ=[0,0,0,0];
+const store=(k,v)=>{try{if(v!==undefined)localStorage[k]=v;return localStorage[k]}catch(e){}};
+let G=fresh(), room=null, owners=[null,null,null,null], view=0, sel=null, es=null, seen=new Set(), note='';
+const me=store('id')||store('id',Math.random().toString(36).slice(2,10))||Math.random().toString(36).slice(2,10);
 const $=id=>document.getElementById(id);
-const mine=()=>mode==='guest'?[mySeat]:mode==='joining'?[]:seats.map((s,i)=>s==='h'?i:-1).filter(i=>i>=0);
+const mine=()=>[0,1,2,3].filter(i=>!room||owners[i]===me);
+const RELAY='https://ntfy.sh/';
 
 function render(){
-  const tag=i=>mode==='local'?'':i===(mode==='guest'?mySeat:0)?'you':(mode==='host'?seats[i]==='h':!occ[i])?'open':'friend';
-  $('chips').innerHTML=NAMES.map((n,i)=>`<div class="chip ${G.turn===i&&G.win<0?'on':''} ${G.alive[i]?'':'dead'}" style="color:${COL[i]}"><b>${n}</b>${tag(i)||'&nbsp;'}</div>`).join('');
+  const tag=i=>!room?'':owners[i]===me?'you':owners[i]?'friend':'tap to sit';
+  $('chips').innerHTML=NAMES.map((n,i)=>`<div class="chip ${G.turn===i&&G.win<0?'on':''} ${G.alive[i]?'':'dead'}" data-s="${i}" style="color:${COL[i]}"><b>${n}</b>${tag(i)||'&nbsp;'}</div>`).join('');
   const chk=G.alive[G.turn]&&G.win<0?inCheck(G,G.turn):null;
   const moves=sel?gen(G.b,sel[0],sel[1]):[];
   let h='';
@@ -150,7 +152,8 @@ function render(){
     h+=`<div class="${cls.join(' ')}" data-r="${r}" data-c="${c}">${p?`<span class="p" style="color:${G.alive[p.o]?COL[p.o]:'#777'}">${GLYPH[p.t]}︎</span>`:''}</div>`;
   }
   $('board').innerHTML=h;
-  $('msg').textContent=G.win>=0?`${NAMES[G.win]} wins!`:(mine().includes(G.turn)?`${NAMES[G.turn]}: your move`:`Waiting for ${NAMES[G.turn]}…`)+(chk?' — king in danger!':'');
+  const turnMsg=G.win>=0?`${NAMES[G.win]} wins!`:(mine().includes(G.turn)?`${NAMES[G.turn]}: your move`:owners[G.turn]||!room?`Waiting for ${NAMES[G.turn]}…`:`${NAMES[G.turn]} has no player — tap their colour to sit`)+(chk?' — king in danger!':'');
+  $('msg').textContent=note||turnMsg;
 }
 
 $('board').onclick=e=>{
@@ -160,69 +163,54 @@ $('board').onclick=e=>{
   sel=p&&p.o===G.turn&&mine().includes(p.o)?[r,c]:null;
   render();
 };
+$('chips').onclick=e=>{
+  const d=e.target.closest('.chip');if(!d||!room)return;
+  const s=+d.dataset.s;
+  if(owners[s]===me)send({k:'free',s});else if(!owners[s])send({k:'claim',s});
+};
 
-function submit(m){
-  if(mode==='guest'){hostConn.send({mv:m});return}
-  if(apply(G,...m)){sync();render()}
+// room log: every client folds the same ordered message list, so state always agrees
+function handle(m){
+  if(m.k==='claim'&&!owners[m.s]){owners[m.s]=m.p;if(m.p===me)view=m.s}
+  else if(m.k==='free'&&owners[m.s]===m.p)owners[m.s]=null;
+  else if(m.k==='mv'&&owners[G.turn]===m.p&&apply(G,...m.m))sel=null;
+  else if(m.k==='new'){G=fresh();sel=null}
+  render();
 }
-function sync(){
-  const msg={st:G,occ:seats.map(s=>s==='h'?0:1)};
-  conns.forEach(c=>c.open&&c.send(msg));
+function send(m){
+  m.p=me;
+  fetch(RELAY+'4pc-'+room,{method:'POST',body:JSON.stringify(m)}).catch(()=>{note='Send failed — check connection';render()});
+}
+function submit(m){
+  if(room)send({k:'mv',m});
+  else if(apply(G,...m))render();
 }
 
 $('bRot').onclick=()=>{view=(view+1)%4;render()};
 $('bNew').onclick=()=>{
-  if(mode==='guest')return alert('Only the host can start a new game');
   if(G.win<0&&!confirm('Start a new game?'))return;
-  G=fresh();sel=null;sync();render();
+  if(room)send({k:'new'});else{G=fresh();sel=null;render()}
 };
 
-function showRoom(code){
-  const url=location.href.split('#')[0]+'#'+code;
+function connect(code){
+  room=code.toUpperCase();G=fresh();owners=[null,null,null,null];seen=new Set();sel=null;
+  if(es)es.close();
+  const url=location.href.split('#')[0]+'#'+room;
   $('room').style.display='block';
-  $('room').innerHTML=`Room <b style="color:var(--fg);font-size:18px">${code}</b> — friends open:<br>${url}<br><button id="bCopy">Copy link</button>`;
+  $('room').innerHTML=`Room <b style="color:var(--fg);font-size:18px">${room}</b> — friends open:<br>${url}<br><button id="bCopy">Copy link</button><br>Tap your colour chip at the top to sit.`;
   $('bCopy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(url);$('bCopy').textContent='Copied'};
+  note='Connecting…';render();
+  es=new EventSource(RELAY+'4pc-'+room+'/sse?since=all');
+  es.onopen=()=>{note='';render()};
+  es.onerror=()=>{note='Connection lost — retrying…';render()};
+  es.onmessage=e=>{
+    let ev,m;try{ev=JSON.parse(e.data);if(ev.event!=='message'||seen.has(ev.id))return;seen.add(ev.id);m=JSON.parse(ev.message)}catch(x){return}
+    note='';handle(m);
+  };
 }
-
-function hostRoom(){
-  if(typeof Peer==='undefined')return alert('Online play needs the PeerJS script (no internet / blocked?). Local play still works.');
-  const code=Math.random().toString(36).slice(2,6).toUpperCase();
-  peer=new Peer('4pc-'+code);
-  peer.on('error',e=>{if(e.type==='unavailable-id')hostRoom();else $('msg').textContent='Network error: '+e.type});
-  peer.on('open',()=>{mode='host';seats=['h','h','h','h'];showRoom(code);render()});
-  peer.on('connection',c=>{
-    const s=seats.findIndex((x,i)=>i>0&&x==='h');
-    if(s<0){c.on('open',()=>{c.send({full:1});setTimeout(()=>c.close(),300)});return}
-    seats[s]=c;conns.push(c);
-    c.on('open',()=>{c.send({you:s});sync();render()});
-    c.on('data',m=>{if(m.mv&&G.turn===s&&apply(G,...m.mv)){sync();render()}});
-    c.on('close',()=>{seats[s]='h';conns=conns.filter(x=>x!==c);sync();render()});
-  });
-}
-$('bHost').onclick=()=>{if(mode==='local')hostRoom()};
-
-function join(code){
-  if(typeof Peer==='undefined')return alert('Online play needs the PeerJS script (no internet / blocked?).');
-  mode='joining';sel=null;render();
-  const say=t=>{$('msg').textContent=t};
-  const fail=t=>{mode='local';say(t)};
-  say('Connecting to room '+code.toUpperCase()+'…');
-  peer=new Peer();
-  const t=setTimeout(()=>{if(mode==='joining')fail('Could not connect (network may block peer-to-peer). Try mobile data.')},15000);
-  peer.on('error',e=>{clearTimeout(t);fail(e.type==='peer-unavailable'?'Room not found — check the code, host must keep the page open':'Could not join: '+e.type)});
-  peer.on('open',()=>{
-    hostConn=peer.connect('4pc-'+code.toUpperCase(),{reliable:true});
-    hostConn.on('error',e=>{clearTimeout(t);fail('Connection error: '+e)});
-    hostConn.on('data',m=>{
-      if(m.full){clearTimeout(t);fail('Room is full');return}
-      if(m.you!==undefined){clearTimeout(t);mySeat=m.you;view=m.you;mode='guest'}
-      if(m.st&&mode==='guest'){G=m.st;occ=m.occ;sel=null;render()}
-    });
-    hostConn.on('close',()=>{mode='local';G=fresh();render();say('Host left — back to same-device play')});
-  });
-}
-$('bJoin').onclick=()=>{const v=$('iCode').value.trim();if(v.length===4)join(v)};
-if(/^#[A-Za-z0-9]{4}$/.test(location.hash))join(location.hash.slice(1));
+$('bHost').onclick=()=>{if(!room)connect(Math.random().toString(36).slice(2,7))};
+$('bJoin').onclick=()=>{const v=$('iCode').value.trim();if(v.length===5)connect(v)};
+if(/^#[A-Za-z0-9]{5}$/.test(location.hash))connect(location.hash.slice(1));
 render();
 </script>
 </body>
