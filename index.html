@@ -41,15 +41,15 @@ input{width:110px;text-transform:uppercase;text-align:center}
   <button id="bNew">New game</button>
   <button id="bRot">⟳ Rotate</button>
   <button id="bHost">Play online</button>
-  <input id="iCode" placeholder="code" maxlength="5"><button id="bJoin">Join</button>
+  <input id="iCode" placeholder="code" maxlength="10"><button id="bJoin">Join</button>
 </div>
 <script>
 //LOGIC
 const N=14, NAMES=['Red','Blue','Yellow','Green'], COL=['#e04444','#3d7be0','#e8c22a','#33b05a'];
 const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
 const ok=(r,c)=>r>=0&&c>=0&&r<N&&c<N&&!((r<3||r>10)&&(c<3||c>10));
-const rot=(r,c,k)=>{while(k--)[r,c]=[c,13-r];return[r,c]};
-const inv=(r,c,k)=>{while(k--)[r,c]=[13-c,r];return[r,c]};
+const rot=(r,c,k)=>{k=((k%4)+4)%4;while(k--)[r,c]=[c,13-r];return[r,c]};
+const inv=(r,c,k)=>{k=((k%4)+4)%4;while(k--)[r,c]=[13-c,r];return[r,c]};
 const dir=k=>{let d=[-1,0];while(k--)d=[d[1],-d[0]];return d};
 
 function fresh(){
@@ -171,6 +171,8 @@ $('chips').onclick=e=>{
 
 // room log: every client folds the same ordered message list, so state always agrees
 function handle(m){
+  const seat=Number.isInteger(m.s)&&m.s>=0&&m.s<4,mv=Array.isArray(m.m)&&m.m.length===4&&m.m.every(n=>Number.isInteger(n)&&n>=0&&n<N);
+  if(typeof m.p!=='string'||(m.k==='mv'?!mv:m.k!=='new'&&!seat))return;
   if(m.k==='claim'&&!owners[m.s]){owners[m.s]=m.p;if(m.p===me)view=m.s}
   else if(m.k==='free'&&owners[m.s]===m.p)owners[m.s]=null;
   else if(m.k==='mv'&&owners[G.turn]===m.p&&apply(G,...m.m))sel=null;
@@ -208,9 +210,9 @@ function connect(code){
     note='';handle(m);
   };
 }
-$('bHost').onclick=()=>{if(!room)connect(Math.random().toString(36).slice(2,7))};
-$('bJoin').onclick=()=>{const v=$('iCode').value.trim();if(v.length===5)connect(v)};
-if(/^#[A-Za-z0-9]{5}$/.test(location.hash))connect(location.hash.slice(1));
+$('bHost').onclick=()=>{if(!room)connect([...crypto.getRandomValues(new Uint8Array(10))].map(n=>'abcdefghijklmnopqrstuvwxyz0123456789'[n%36]).join(''))};
+$('bJoin').onclick=()=>{const v=$('iCode').value.trim();if(v.length===10)connect(v)};
+if(/^#[A-Za-z0-9]{10}$/.test(location.hash))connect(location.hash.slice(1));
 render();
 </script>
 </body>
