@@ -130,7 +130,7 @@ function inCheck(G,o){
 //UI
 let G=fresh(), mode='local', seats=['h','h','h','h'], mySeat=0, view=0, sel=null, peer=null, conns=[], hostConn=null, occ=[0,0,0,0];
 const $=id=>document.getElementById(id);
-const mine=()=>mode==='guest'?[mySeat]:seats.map((s,i)=>s==='h'?i:-1).filter(i=>i>=0);
+const mine=()=>mode==='guest'?[mySeat]:mode==='joining'?[]:seats.map((s,i)=>s==='h'?i:-1).filter(i=>i>=0);
 
 function render(){
   const tag=i=>mode==='local'?'':i===(mode==='guest'?mySeat:0)?'you':(mode==='host'?seats[i]==='h':!occ[i])?'open':'friend';
@@ -203,16 +203,22 @@ $('bHost').onclick=()=>{if(mode==='local')hostRoom()};
 
 function join(code){
   if(typeof Peer==='undefined')return alert('Online play needs the PeerJS script (no internet / blocked?).');
+  mode='joining';sel=null;render();
+  const say=t=>{$('msg').textContent=t};
+  const fail=t=>{mode='local';say(t)};
+  say('Connecting to room '+code.toUpperCase()+'…');
   peer=new Peer();
-  peer.on('error',e=>{$('msg').textContent='Could not join: '+e.type});
+  const t=setTimeout(()=>{if(mode==='joining')fail('Could not connect (network may block peer-to-peer). Try mobile data.')},15000);
+  peer.on('error',e=>{clearTimeout(t);fail(e.type==='peer-unavailable'?'Room not found — check the code, host must keep the page open':'Could not join: '+e.type)});
   peer.on('open',()=>{
     hostConn=peer.connect('4pc-'+code.toUpperCase(),{reliable:true});
+    hostConn.on('error',e=>{clearTimeout(t);fail('Connection error: '+e)});
     hostConn.on('data',m=>{
-      if(m.full){$('msg').textContent='Room is full';return}
-      if(m.you!==undefined){mySeat=m.you;view=m.you;mode='guest'}
-      if(m.st){G=m.st;occ=m.occ;sel=null;render()}
+      if(m.full){clearTimeout(t);fail('Room is full');return}
+      if(m.you!==undefined){clearTimeout(t);mySeat=m.you;view=m.you;mode='guest'}
+      if(m.st&&mode==='guest'){G=m.st;occ=m.occ;sel=null;render()}
     });
-    hostConn.on('close',()=>{mode='local';$('msg').textContent='Host left';});
+    hostConn.on('close',()=>{mode='local';G=fresh();render();say('Host left — back to same-device play')});
   });
 }
 $('bJoin').onclick=()=>{const v=$('iCode').value.trim();if(v.length===4)join(v)};
