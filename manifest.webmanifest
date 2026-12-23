@@ -1,0 +1,2 @@
+{ "name": "Fourchess", "short_name": "Fourchess", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#1b1916", "theme_color": "#1b1916",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
