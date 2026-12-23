@@ -2,218 +2,71 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#14161a">
-<title>4 Player Chess</title>
-<style>
-:root{--bg:#14161a;--fg:#e8e8ea;--mut:#8b8f98;--l:#e9d8b4;--d:#b08a5e}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;overscroll-behavior:none}
-body{display:flex;flex-direction:column;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom))}
-#chips{display:flex;gap:6px;width:min(100%,560px)}
-.chip{flex:1;padding:6px 4px;border-radius:8px;background:#22252b;text-align:center;font-size:12px;border:2px solid transparent;opacity:.55}
-.chip b{display:block;font-size:13px}
-.chip.on{opacity:1;border-color:currentColor}
-.chip.dead{text-decoration:line-through;opacity:.25}
-#board{--s:min(calc(100vw - 16px),calc(100dvh - 190px),620px);width:var(--s);height:var(--s);display:grid;grid-template:repeat(14,1fr)/repeat(14,1fr);border-radius:6px;overflow:hidden;touch-action:manipulation}
-.c{position:relative;display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)/14*.78);line-height:1}
-.c.v0{background:var(--l)}.c.v1{background:var(--d)}.c.x{background:transparent}
-.c.last{box-shadow:inset 0 0 0 999px rgba(255,220,0,.35)}
-.c.sel{box-shadow:inset 0 0 0 999px rgba(80,200,120,.55)}
-.c.chk{box-shadow:inset 0 0 0 999px rgba(255,40,40,.55)}
-.c.mv::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(20,120,60,.55)}
-.c.mv.cap::after{width:86%;height:86%;background:none;border:3px solid rgba(200,30,30,.7)}
-.p{text-shadow:0 0 2px #000,0 0 2px #000,0 1px 1px #000;pointer-events:none;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",sans-serif}
-#msg{min-height:20px;color:var(--mut);text-align:center}
-#bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-button,input{font:inherit;color:var(--fg);background:#2a2e36;border:0;border-radius:8px;padding:9px 14px}
-button:active{background:#3a404b}
-input{width:110px;text-transform:uppercase;text-align:center}
-#room{display:none;text-align:center;color:var(--mut);font-size:13px;word-break:break-all}
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1916">
+<meta name="description" content="Four-player chess in your browser: free for all, teams or last king standing, against bots or friends.">
+<title>Fourchess</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
 </head>
 <body>
-<div id="chips"></div>
-<div id="board"></div>
-<div id="msg"></div>
-<div id="room"></div>
-<div id="bar">
-  <button id="bNew">New game</button>
-  <button id="bRot">⟳ Rotate</button>
-  <button id="bHost">Play online</button>
-  <input id="iCode" placeholder="code" maxlength="10"><button id="bJoin">Join</button>
-</div>
-<script>
-//LOGIC
-const N=14, NAMES=['Red','Blue','Yellow','Green'], COL=['#e04444','#3d7be0','#e8c22a','#33b05a'];
-const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
-const ok=(r,c)=>r>=0&&c>=0&&r<N&&c<N&&!((r<3||r>10)&&(c<3||c>10));
-const rot=(r,c,k)=>{k=((k%4)+4)%4;while(k--)[r,c]=[c,13-r];return[r,c]};
-const inv=(r,c,k)=>{k=((k%4)+4)%4;while(k--)[r,c]=[13-c,r];return[r,c]};
-const dir=k=>{let d=[-1,0];while(k--)d=[d[1],-d[0]];return d};
+<main id="home" class="screen" hidden>
+  <header class="brand"><img src="icon.svg" alt="" width="72" height="72"><h1>Fourchess</h1><p>Chess for four, on one big board.</p></header>
+  <button id="resume" class="wide primary" hidden>Continue your game</button>
+  <section class="card" aria-labelledby="hNew">
+    <h2 id="hNew">Play here</h2>
+    <div class="pills" id="modes" role="radiogroup" aria-label="Game mode"></div>
+    <p id="modeHint" class="hint"></p>
+    <div id="localSeats" class="seats"></div>
+    <label class="row">Clock <select id="localClock"></select></label>
+    <button id="playLocal" class="wide primary">Start game</button>
+  </section>
+  <section class="card" aria-labelledby="hOnline">
+    <h2 id="hOnline">Play online</h2>
+    <label class="row">Your name <input id="name" maxlength="16" autocomplete="nickname" placeholder="Guest"></label>
+    <button id="create" class="wide">Create a room</button>
+    <form id="joinForm" class="row"><input id="code" aria-label="Room code" maxlength="10" autocomplete="off" autocapitalize="characters" placeholder="Room code"><button>Join</button></form>
+  </section>
+  <details class="card"><summary>How to play</summary>
+    <ul>
+      <li>Turns go clockwise: Red, Blue, Yellow, Green. Pieces move as in normal chess, castling and en passant included.</li>
+      <li><b>Free for all:</b> pawn 1, knight 3, bishop 5, rook 5, queen 9, checkmate 20. Checking two kings at once is 5, three is 20. Pawns promote on the 8th rank, and a promoted queen is worth 1.</li>
+      <li>A mated player is out. Their pieces stay as grey obstacles worth nothing. A stalemated player leaves with 20 points.</li>
+      <li><b>Teams:</b> Red and Yellow against Blue and Green. The first checkmate wins it.</li>
+      <li><b>Last king:</b> no points, just survive. In both, pawns promote on the 11th rank.</li>
+    </ul>
+  </details>
+</main>
 
-function fresh(){
-  const b=Array.from({length:N},()=>Array(N).fill(null));
-  for(let k=0;k<4;k++)for(let i=0;i<8;i++){
-    let [r,c]=rot(13,3+i,k);b[r][c]={t:'RNBQKBNR'[i],o:k,m:0};
-    [r,c]=rot(12,3+i,k);b[r][c]={t:'P',o:k,m:0};
-  }
-  return{b,turn:0,alive:[1,1,1,1],win:-1,last:null};
-}
+<main id="lobby" class="screen" hidden>
+  <header class="bar"><button data-home aria-label="Leave room">←</button><h2>Room <span id="roomCode"></span></h2></header>
+  <section class="card">
+    <p class="hint">Send friends the link. They pick a seat, then the host starts.</p>
+    <button id="share" class="wide">Share link</button>
+    <div id="roomSeats" class="seats"></div>
+    <div id="hostSetup"><div class="pills" id="roomModes" role="radiogroup" aria-label="Game mode"></div>
+      <label class="row">Clock <select id="roomClock"></select></label></div>
+    <p id="roomInfo" class="hint" aria-live="polite"></p>
+    <button id="startRoom" class="wide primary">Start game</button>
+  </section>
+</main>
 
-// pseudo-legal targets; cap=true -> squares this piece attacks (for check highlight)
-function gen(b,r,c,cap){
-  const p=b[r][c],out=[];
-  const add=(y,x)=>{if(ok(y,x)&&!(b[y][x]&&b[y][x].o===p.o))out.push([y,x])};
-  if(p.t==='P'){
-    const d=dir(p.o),e=[d[1],d[0]];
-    if(!cap){
-      const y=r+d[0],x=c+d[1];
-      if(ok(y,x)&&!b[y][x]){out.push([y,x]);
-        const y2=y+d[0],x2=x+d[1];
-        if(!p.m&&ok(y2,x2)&&!b[y2][x2])out.push([y2,x2]);}
-    }
-    for(const s of[1,-1]){
-      const y=r+d[0]+s*e[0],x=c+d[1]+s*e[1];
-      if(ok(y,x)&&(cap||(b[y][x]&&b[y][x].o!==p.o)))out.push([y,x]);
-    }
-    return out;
-  }
-  if(p.t==='N'){for(const[a,z]of[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]])add(r+a,c+z);return out}
-  const D=[];
-  if(p.t!=='B')D.push([1,0],[-1,0],[0,1],[0,-1]);
-  if(p.t!=='R')D.push([1,1],[1,-1],[-1,1],[-1,-1]);
-  for(const[a,z]of D){
-    let y=r+a,x=c+z;
-    while(ok(y,x)){
-      if(!b[y][x])out.push([y,x]);
-      else{if(b[y][x].o!==p.o)out.push([y,x]);break}
-      if(p.t==='K')break;
-      y+=a;x+=z;
-    }
-  }
-  return out;
-}
-
-function hasMoves(G,o){
-  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const p=G.b[r][c];if(p&&p.o===o&&gen(G.b,r,c).length)return true}
-  return false;
-}
-
-// returns false if illegal
-function apply(G,fr,fc,tr,tc){
-  const p=G.b[fr][fc];
-  if(G.win>=0||!p||p.o!==G.turn||!gen(G.b,fr,fc).some(m=>m[0]===tr&&m[1]===tc))return false;
-  const t=G.b[tr][tc];
-  if(t&&t.t==='K')G.alive[t.o]=0;
-  G.b[tr][tc]=p;G.b[fr][fc]=null;p.m=1;
-  if(p.t==='P'&&inv(tr,tc,p.o)[0]<=3)p.t='Q';
-  G.last=[fr,fc,tr,tc];
-  const left=G.alive.map((a,i)=>a?i:-1).filter(i=>i>=0);
-  if(left.length<2){G.win=left[0];return true}
-  for(let i=1;i<=4;i++){const n=(G.turn+i)%4;if(G.alive[n]&&hasMoves(G,n)){G.turn=n;return true}}
-  G.win=G.turn; // nobody can move: current mover takes it
-  return true;
-}
-
-function inCheck(G,o){
-  let kr=-1,kc=-1;
-  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const p=G.b[r][c];if(p&&p.t==='K'&&p.o===o){kr=r;kc=c}}
-  if(kr<0)return null;
-  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
-    const p=G.b[r][c];
-    if(p&&p.o!==o&&G.alive[p.o]&&gen(G.b,r,c,true).some(m=>m[0]===kr&&m[1]===kc))return[kr,kc];
-  }
-  return null;
-}
-//UI
-const store=(k,v)=>{try{if(v!==undefined)localStorage[k]=v;return localStorage[k]}catch(e){}};
-let G=fresh(), room=null, owners=[null,null,null,null], view=0, sel=null, es=null, seen=new Set(), note='';
-const me=store('id')||store('id',Math.random().toString(36).slice(2,10))||Math.random().toString(36).slice(2,10);
-const $=id=>document.getElementById(id);
-const mine=()=>[0,1,2,3].filter(i=>!room||owners[i]===me);
-const RELAY='https://ntfy.sh/';
-
-function render(){
-  const tag=i=>!room?'':owners[i]===me?'you':owners[i]?'friend':'tap to sit';
-  $('chips').innerHTML=NAMES.map((n,i)=>`<div class="chip ${G.turn===i&&G.win<0?'on':''} ${G.alive[i]?'':'dead'}" data-s="${i}" style="color:${COL[i]}"><b>${n}</b>${tag(i)||'&nbsp;'}</div>`).join('');
-  const chk=G.alive[G.turn]&&G.win<0?inCheck(G,G.turn):null;
-  const moves=sel?gen(G.b,sel[0],sel[1]):[];
-  let h='';
-  for(let R=0;R<N;R++)for(let C=0;C<N;C++){
-    const[r,c]=rot(R,C,view);
-    if(!ok(r,c)){h+='<div class="c x"></div>';continue}
-    const p=G.b[r][c],cls=['c','v'+((r+c)&1)];
-    if(G.last&&((G.last[0]===r&&G.last[1]===c)||(G.last[2]===r&&G.last[3]===c)))cls.push('last');
-    if(chk&&chk[0]===r&&chk[1]===c)cls.push('chk');
-    if(sel&&sel[0]===r&&sel[1]===c)cls.push('sel');
-    if(moves.some(m=>m[0]===r&&m[1]===c))cls.push('mv');
-    if(moves.some(m=>m[0]===r&&m[1]===c)&&p)cls.push('cap');
-    h+=`<div class="${cls.join(' ')}" data-r="${r}" data-c="${c}">${p?`<span class="p" style="color:${G.alive[p.o]?COL[p.o]:'#777'}">${GLYPH[p.t]}︎</span>`:''}</div>`;
-  }
-  $('board').innerHTML=h;
-  const turnMsg=G.win>=0?`${NAMES[G.win]} wins!`:(mine().includes(G.turn)?`${NAMES[G.turn]}: your move`:owners[G.turn]||!room?`Waiting for ${NAMES[G.turn]}…`:`${NAMES[G.turn]} has no player — tap their colour to sit`)+(chk?' — king in danger!':'');
-  $('msg').textContent=note||turnMsg;
-}
-
-$('board').onclick=e=>{
-  const d=e.target.closest('.c[data-r]');if(!d||G.win>=0)return;
-  const r=+d.dataset.r,c=+d.dataset.c,p=G.b[r][c];
-  if(sel&&gen(G.b,sel[0],sel[1]).some(m=>m[0]===r&&m[1]===c)){const m=[sel[0],sel[1],r,c];sel=null;submit(m);render();return}
-  sel=p&&p.o===G.turn&&mine().includes(p.o)?[r,c]:null;
-  render();
-};
-$('chips').onclick=e=>{
-  const d=e.target.closest('.chip');if(!d||!room)return;
-  const s=+d.dataset.s;
-  if(owners[s]===me)send({k:'free',s});else if(!owners[s])send({k:'claim',s});
-};
-
-// room log: every client folds the same ordered message list, so state always agrees
-function handle(m){
-  const seat=Number.isInteger(m.s)&&m.s>=0&&m.s<4,mv=Array.isArray(m.m)&&m.m.length===4&&m.m.every(n=>Number.isInteger(n)&&n>=0&&n<N);
-  if(typeof m.p!=='string'||(m.k==='mv'?!mv:m.k!=='new'&&!seat))return;
-  if(m.k==='claim'&&!owners[m.s]){owners[m.s]=m.p;if(m.p===me)view=m.s}
-  else if(m.k==='free'&&owners[m.s]===m.p)owners[m.s]=null;
-  else if(m.k==='mv'&&owners[G.turn]===m.p&&apply(G,...m.m))sel=null;
-  else if(m.k==='new'){G=fresh();sel=null}
-  render();
-}
-function send(m){
-  m.p=me;
-  fetch(RELAY+'4pc-'+room,{method:'POST',body:JSON.stringify(m)}).catch(()=>{note='Send failed — check connection';render()});
-}
-function submit(m){
-  if(room)send({k:'mv',m});
-  else if(apply(G,...m))render();
-}
-
-$('bRot').onclick=()=>{view=(view+1)%4;render()};
-$('bNew').onclick=()=>{
-  if(G.win<0&&!confirm('Start a new game?'))return;
-  if(room)send({k:'new'});else{G=fresh();sel=null;render()}
-};
-
-function connect(code){
-  room=code.toUpperCase();G=fresh();owners=[null,null,null,null];seen=new Set();sel=null;
-  if(es)es.close();
-  const url=location.href.split('#')[0]+'#'+room;
-  $('room').style.display='block';
-  $('room').innerHTML=`Room <b style="color:var(--fg);font-size:18px">${room}</b> — friends open:<br>${url}<br><button id="bCopy">Copy link</button><br>Tap your colour chip at the top to sit.`;
-  $('bCopy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(url);$('bCopy').textContent='Copied'};
-  note='Connecting…';render();
-  es=new EventSource(RELAY+'4pc-'+room+'/sse?since=all');
-  es.onopen=()=>{note='';render()};
-  es.onerror=()=>{note='Connection lost — retrying…';render()};
-  es.onmessage=e=>{
-    let ev,m;try{ev=JSON.parse(e.data);if(ev.event!=='message'||seen.has(ev.id))return;seen.add(ev.id);m=JSON.parse(ev.message)}catch(x){return}
-    note='';handle(m);
-  };
-}
-$('bHost').onclick=()=>{if(!room)connect([...crypto.getRandomValues(new Uint8Array(10))].map(n=>'abcdefghijklmnopqrstuvwxyz0123456789'[n%36]).join(''))};
-$('bJoin').onclick=()=>{const v=$('iCode').value.trim();if(v.length===10)connect(v)};
-if(/^#[A-Za-z0-9]{10}$/.test(location.hash))connect(location.hash.slice(1));
-render();
-</script>
+<main id="game" hidden>
+  <div id="stage"><div id="board" role="grid" aria-label="Chess board"></div></div>
+  <div id="side">
+    <p id="status" aria-live="polite"></p>
+    <div id="tools">
+      <button data-home>Leave</button><button id="undo">Undo</button><button id="rotate">Turn board</button>
+      <button id="draw">Draw</button><button id="resign">Resign</button><button id="claim" class="primary">Claim win</button>
+      <button id="absent">Remove absent player</button><button id="mute" aria-pressed="false">Sound on</button>
+    </div>
+    <div id="taken"></div>
+    <ol id="moves" aria-label="Moves"></ol>
+  </div>
+</main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
 </body>
 </html>
