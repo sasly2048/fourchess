@@ -401,7 +401,10 @@ async function enter(code, creating) {
     onStatus(s) {
       if (link !== mine) return;
       if (s === 'open' && !live) { live = true; setTimeout(() => work(() => {}), 1200); }
-      if (s === 'lost') toast('Connection lost. Reconnecting…');
+      if (s === 'lost') {
+        toast('Connection lost. Reconnecting…');
+        if (!live) $('roomInfo').textContent = 'Cannot reach the game server. Still trying. You can play here offline meanwhile.';
+      }
     },
     onEvent(e) {
       offset = Math.max(offset, e.time - Date.now());

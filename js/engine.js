@@ -261,7 +261,9 @@ function finished(g) {
 function end(g, why, winners) {
   if (!winners) {
     const best = Math.max(...g.score);
-    winners = g.mode === 'ffa' ? [0, 1, 2, 3].filter((o) => g.score[o] === best) : [];
+    winners = g.mode === 'ffa' && best ? [0, 1, 2, 3].filter((o) => g.score[o] === best) : [];
+    // On equal points, players still in the game come first.
+    if (winners.some((o) => g.alive[o])) winners = winners.filter((o) => g.alive[o]);
   }
   g.over = { why, winners };
   g.events.push({ type: 'over' });

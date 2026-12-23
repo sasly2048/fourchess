@@ -172,3 +172,10 @@ test('random games keep every invariant and replay identically', () => {
     assert.deepEqual({ ...again, events: 0 }, { ...g, events: 0 });
   }
 });
+
+test('a draw is decided by points, and a tie favours players still in', () => {
+  const g = E.newGame('ffa');
+  assert.deepEqual(E.agreeDraw(E.leave(g, 1, 'resigned')).over.winners, []);
+  g.score = [9, 9, 3, 0];
+  assert.deepEqual(E.agreeDraw(E.leave(g, 1, 'resigned')).over.winners, [0]);
+});
